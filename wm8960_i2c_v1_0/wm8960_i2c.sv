@@ -480,7 +480,7 @@ module wm8960_i2c
 
         SM_output : begin
           if ( dout_valid == 1 && dout_ready == 1 ) begin
-			din_ready	<= 1;
+            din_ready	  <= 1;
             dout_valid  <= 0;
             state       <= SM_get_input;
           end

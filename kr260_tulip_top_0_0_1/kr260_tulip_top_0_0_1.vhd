@@ -181,6 +181,9 @@ architecture rtl of kr260_tulip_top_0_0_1 is
   signal ps_2_i2s_fifo_avail            : std_logic_vector(C_I2S_2_PS_FIFO_AWIDTH downto 0);
   signal ps_2_i2s_sw_resetn             : std_logic;
 
+  signal ps_osc_win_din_ready           : std_logic_vector(0 downto 0);
+  signal ps_osc_win_din_done            : std_logic_vector(0 downto 0);
+
   signal lut_prog_din_ready             : std_logic_vector(0 downto 0);
   signal lut_prog_din_done              : std_logic_vector(0 downto 0);
 
@@ -245,6 +248,15 @@ architecture rtl of kr260_tulip_top_0_0_1 is
   signal s_wawa_adc_tdata_mult          : unsigned(31 downto 0);
   signal s_wawa_adc_tdata_rs            : unsigned(31 downto 0);
   signal s_wawa_adc_tdata_store         : std_logic_vector(7 downto 0);
+
+  signal ps_prog_gain_din_ready           : std_logic_vector(0 downto 0);
+  signal ps_prog_gain_din_done            : std_logic_vector(0 downto 0);
+  signal ps_prog_window_din_ready         : std_logic_vector(0 downto 0);
+  signal ps_prog_window_din_done          : std_logic_vector(0 downto 0);
+  signal ps_prog_lfo_freq_din_ready       : std_logic_vector(0 downto 0);
+  signal ps_prog_lfo_freq_din_done        : std_logic_vector(0 downto 0);
+  signal ps_prog_buf_depthlog2_din_ready  : std_logic_vector(0 downto 0);
+  signal ps_prog_buf_depthlog2_din_done   : std_logic_vector(0 downto 0);
 
 begin
 
@@ -311,6 +323,12 @@ begin
 
       s_PS_2_I2S_FIFO_COUNT_FIFO_AVAILABLE        => std_logic_vector(resize(unsigned(ps_2_i2s_fifo_avail), 16)),
       s_PS_2_I2S_FIFO_COUNT_FIFO_AVAILABLE_v      => '1',
+
+      s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_DONE      => ps_osc_win_din_done,
+      s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_DONE_v    => '1',
+
+      s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_READY     => ps_osc_win_din_ready,
+      s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_READY_v   => '1',
 
       s_TULIP_DSP_STATUS_LUT_PROG_DONE            => lut_prog_din_done,
       s_TULIP_DSP_STATUS_LUT_PROG_DONE_v          => '1',
@@ -408,6 +426,31 @@ begin
       s_TULIP_DSP_STATUS_EQ_PROG_B_DONE                   => eq_prog_b_done,
       s_TULIP_DSP_STATUS_EQ_PROG_B_DONE_v                 => '1',
 
+      s_TULIP_DSP_STATUS2_PS_DEPTH_DONE                   => ps_prog_buf_depthlog2_din_done,
+      s_TULIP_DSP_STATUS2_PS_DEPTH_DONE_v                 => '1',
+
+      s_TULIP_DSP_STATUS2_PS_DEPTH_READY                  => ps_prog_buf_depthlog2_din_ready,
+      s_TULIP_DSP_STATUS2_PS_DEPTH_READY_v                => '1',
+
+      s_TULIP_DSP_STATUS2_PS_FREQ_DONE                    => ps_prog_lfo_freq_din_done,
+      s_TULIP_DSP_STATUS2_PS_FREQ_DONE_v                  => '1',
+
+      s_TULIP_DSP_STATUS2_PS_FREQ_READY                   => ps_prog_lfo_freq_din_ready,
+      s_TULIP_DSP_STATUS2_PS_FREQ_READY_v                 => '1',
+
+      s_TULIP_DSP_STATUS2_PS_WINDOW_DONE                  => ps_prog_window_din_done,
+      s_TULIP_DSP_STATUS2_PS_WINDOW_DONE_v                => '1',
+
+      s_TULIP_DSP_STATUS2_PS_WINDOW_READY                 => ps_prog_window_din_ready,
+      s_TULIP_DSP_STATUS2_PS_WINDOW_READY_v               => '1',
+
+      s_TULIP_DSP_STATUS2_PS_GAIN_DONE                    => ps_prog_gain_din_done,
+      s_TULIP_DSP_STATUS2_PS_GAIN_DONE_v                  => '1',
+
+      s_TULIP_DSP_STATUS2_PS_GAIN_READY                   => ps_prog_gain_din_ready,
+      s_TULIP_DSP_STATUS2_PS_GAIN_READY_v                 => '1',
+
+
       s_COUNTER_US_TICK_US    => tick_us,
       s_COUNTER_US_TICK_US_v  => '1',
 
@@ -485,20 +528,20 @@ begin
     end if;
   end process;
 
-  IOBUF_i2c : IOBUF
-    generic map
-    (
-      DRIVE       => 12,
-      IOSTANDARD  => "DEFAULT",
-      SLEW        => "SLOW"
-    )
-    port map
-    (
-      O           => i2c_sda_input,       -- Buffer output
-      IO          => wm8960_i2c_sda,      -- Buffer inout port (connect directly to top-level port)
-      I           => i2c_sda_output,      -- Buffer input
-      T           => (not sda_is_output)  -- 3-state enable input, high=input, low=output
-    );
+--  IOBUF_i2c : IOBUF
+--    generic map
+--    (
+--      DRIVE       => 12,
+--      IOSTANDARD  => "DEFAULT",
+--      SLEW        => "SLOW"
+--    )
+--    port map
+--    (
+--      O           => i2c_sda_input,       -- Buffer output
+--      IO          => wm8960_i2c_sda,      -- Buffer inout port (connect directly to top-level port)
+--      I           => i2c_sda_output,      -- Buffer input
+--      T           => (not sda_is_output)  -- 3-state enable input, high=input, low=output
+--    );
 
   wm8960_i2c_sda_output <= i2c_sda_output;
 
@@ -591,6 +634,7 @@ begin
       reset                               => (not s_axi_aresetn),
       global_sw_resetn                    => dsp_sw_resetn,
 
+      osc_pitch_shift_sw_resetn           => registers.TULIP_DSP_CONTROL.SW_RESETN_OSC_PITCH_SHIFTER(0),
       lut_tf_sw_resetn                    => registers.TULIP_DSP_CONTROL.SW_RESETN_LUT_TF(0),
       usr_fir_sw_resetn                   => registers.TULIP_DSP_CONTROL.SW_RESETN_USR_FIR(0),
       reverb_sw_resetn                    => registers.TULIP_DSP_CONTROL.SW_RESETN_REVERB(0),
@@ -601,8 +645,10 @@ begin
       vibrato_sw_resetn                   => registers.TULIP_DSP_CONTROL.SW_RESETN_VIBRATO(0),
       gain_mirror_sw_resetn               => registers.TULIP_DSP_CONTROL.SW_RESETN_GAIN_MIRROR(0),
       chorus_sw_resetn                    => registers.TULIP_DSP_CONTROL.SW_RESETN_CHORUS(0),
+      ps_sw_resetn                        => registers.TULIP_DSP_CONTROL.SW_RESETN_PITCH_SHIFTER(0),
 
       bypass                              => registers.TULIP_DSP_CONTROL.BYPASS(0),
+      bypass_osc_pitch_shift              => registers.TULIP_DSP_CONTROL.BYPASS_OSC_PITCH_SHIFTER(0),
       bypass_chorus                       => registers.TULIP_DSP_CONTROL.BYPASS_CHORUS(0),
       bypass_tremelo                      => registers.TULIP_DSP_CONTROL.BYPASS_TREMELO(0),
       bypass_wawa                         => registers.TULIP_DSP_CONTROL.BYPASS_WAWA(0),
@@ -613,6 +659,14 @@ begin
       bypass_delay                        => registers.TULIP_DSP_CONTROL.BYPASS_DELAY(0),
       bypass_lut_tf                       => registers.TULIP_DSP_CONTROL.BYPASS_LUT_TF(0),
       bypass_usr_fir                      => registers.TULIP_DSP_CONTROL.BYPASS_USR_FIR(0),
+      bypass_ps                           => registers.TULIP_DSP_CONTROL.BYPASS_PITCH_SHIFTER(0),
+
+      prog_osc_pitch_shift_freq_mult        => registers.TULIP_DSP_OSC_PS_FREQ_MULT.FREQ,
+
+      prog_osc_pitch_shift_window_din       => registers.TULIP_DSP_OSC_PS_WINDOW.WINDOW,
+      prog_osc_pitch_shift_window_din_valid => registers.TULIP_DSP_OSC_PS_WINDOW_REG_wr_pulse,
+      prog_osc_pitch_shift_window_din_ready => ps_osc_win_din_ready(0),
+      prog_osc_pitch_shift_window_din_done  => ps_osc_win_din_done(0),
 
       input_gain                          => registers.TULIP_DSP_INPUT_GAIN.INTEGER_BITS & registers.TULIP_DSP_INPUT_GAIN.DECIMAL_BITS,
       output_gain                         => registers.TULIP_DSP_OUTPUT_GAIN.INTEGER_BITS & registers.TULIP_DSP_OUTPUT_GAIN.DECIMAL_BITS,
@@ -712,6 +766,27 @@ begin
       prog_chorus_lfo_freq_din_ready      => chorus_lfo_freq_prog_ready,
       prog_chorus_lfo_freq_din_done       => chorus_lfo_freq_prog_done,
 
+      ps_prog_gain_din                    => registers.TULIP_DSP_PS_GAIN.GAIN,
+      ps_prog_gain_din_valid              => registers.TULIP_DSP_PS_GAIN_REG_wr_pulse,
+      ps_prog_gain_din_ready              => ps_prog_gain_din_ready,
+      ps_prog_gain_din_done               => ps_prog_gain_din_done,
+
+      ps_prog_window_din                  => registers.TULIP_DSP_PS_WINDOW.WINDOW,
+      ps_prog_window_din_valid            => registers.TULIP_DSP_PS_WINDOW_REG_wr_pulse,
+      ps_prog_window_din_ready            => ps_prog_window_din_ready,
+      ps_prog_window_din_done             => ps_prog_window_din_done,
+
+      ps_prog_lfo_freq_din                => registers.TULIP_DSP_PS_LFO_FREQ.FREQ,
+      ps_prog_lfo_freq_din_valid          => registers.TULIP_DSP_PS_LFO_FREQ_REG_wr_pulse,
+      ps_prog_lfo_freq_din_ready          => ps_prog_lfo_freq_din_ready,
+      ps_prog_lfo_freq_din_done           => ps_prog_lfo_freq_din_done,
+
+      ps_prog_buf_depthlog2_din           => registers.TULIP_DSP_PS_DEPTHLOG2.DEPTH,
+      ps_prog_buf_depthlog2_din_valid     => registers.TULIP_DSP_PS_DEPTHLOG2_REG_wr_pulse,
+      ps_prog_buf_depthlog2_din_ready     => ps_prog_buf_depthlog2_din_ready,
+      ps_prog_buf_depthlog2_din_done      => ps_prog_buf_depthlog2_din_done,
+
+
       din                                 => dsp_l_din,
       din_valid                           => dsp_l_din_valid,
       din_ready                           => dsp_l_din_ready,
@@ -798,7 +873,7 @@ begin
     );
 
   i2s_2_ps_sw_resetn        <= std_logic(registers.CONTROL.SW_RESETN(0)) and std_logic(registers.CONTROL.I2S_2_PS_ENABLE(0));
-  i2s_2_ps_fifo_din         <= dsp_lm_dout & dsp_lm_dout;
+  i2s_2_ps_fifo_din         <= dsp_l_dout & dsp_l_dout;
   i2s_2_ps_fifo_din_valid   <= dsp_l_dout_valid and dsp_l_dout_ready;
 
   u_i2s_2_ps_fifo : entity work.axis_sync_fifo
