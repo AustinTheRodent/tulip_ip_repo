@@ -40,6 +40,8 @@ architecture rtl of abs_val is
 
 
   type bin_energy_t is array (0 to C_SAMP_PER_CLK-1) of std_logic_vector(31 downto 0);
+  signal bin_energy_i           : bin_energy_t;
+  signal bin_energy_q           : bin_energy_t;
   signal bin_energy             : bin_energy_t;
   signal fifo_bin_energy        : bin_energy_t;
   type bin_abs_t is array (0 to C_BATCHES*C_SAMP_PER_CLK-1) of std_logic_vector(31 downto 0);
@@ -58,6 +60,7 @@ architecture rtl of abs_val is
 
   signal fifo_din               : std_logic_vector(255 downto 0);
   signal fifo_din_valid0        : std_logic;
+  signal fifo_din_valid1        : std_logic;
   signal fifo_din_valid         : std_logic;
   signal fifo_din_ready         : std_logic;
   signal fifo_used              : std_logic_vector(C_FIFO_ADDRWIDTH downto 0);
@@ -72,14 +75,33 @@ begin
     iq_in(i).IM <= s_axis_tdata((i+1)*32-16-1 downto i*32);
   end generate;
 
+  p_calc_energy_i : process(clk) -- might need to break up the add stage if can't make timing
+  begin
+    if rising_edge(clk) then
+      for i in 0 to C_SAMP_PER_CLK-1 loop
+        bin_energy_i(i) <= std_logic_vector( signed(iq_in(i).RE)*signed(iq_in(i).RE) );
+      end loop;
+    end if;
+  end process;
+
+  p_calc_energy_q : process(clk) -- might need to break up the add stage if can't make timing
+  begin
+    if rising_edge(clk) then
+      for i in 0 to C_SAMP_PER_CLK-1 loop
+        bin_energy_q(i) <= std_logic_vector( signed(iq_in(i).IM)*signed(iq_in(i).IM) );
+      end loop;
+    end if;
+  end process;
+
   p_calc_energy : process(clk) -- might need to break up the add stage if can't make timing
   begin
     if rising_edge(clk) then
       for i in 0 to C_SAMP_PER_CLK-1 loop
-        bin_energy(i) <= std_logic_vector( signed(iq_in(i).RE)*signed(iq_in(i).RE) + signed(iq_in(i).IM)*signed(iq_in(i).IM) );
+        bin_energy(i) <= std_logic_vector( signed(bin_energy_i(i)) + signed(bin_energy_q(i)) );
       end loop;
     end if;
   end process;
+
 
   gen_bin_energy_flat : for i in 0 to C_SAMP_PER_CLK-1 generate
     fifo_din((i+1)*32-1 downto i*32) <= bin_energy(i);
@@ -92,7 +114,8 @@ begin
   process(clk)
   begin
     if rising_edge(clk) then
-      fifo_din_valid <= fifo_din_valid0;
+      fifo_din_valid1 <= fifo_din_valid0;
+      fifo_din_valid  <= fifo_din_valid1;
     end if;
   end process;
 

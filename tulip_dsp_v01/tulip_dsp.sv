@@ -10,6 +10,7 @@ module tulip_dsp
   input  logic                    global_sw_resetn,
 
   input  logic                    lut_tf_sw_resetn,
+  input  logic                    osc_pitch_shift_sw_resetn,
   input  logic                    usr_fir_sw_resetn,
   input  logic                    reverb_sw_resetn,
   input  logic                    delay_sw_resetn,
@@ -23,6 +24,7 @@ module tulip_dsp
 
   input  logic                    bypass,
   input  logic                    bypass_lut_tf, // Look Up Table Transfer Function
+  input  logic                    bypass_osc_pitch_shift,
   input  logic                    bypass_usr_fir,
   input  logic                    bypass_reverb,
   input  logic                    bypass_delay,
@@ -33,6 +35,12 @@ module tulip_dsp
   input  logic                    bypass_vibrato,
   input  logic                    bypass_chorus,
   input  logic                    bypass_ps,
+
+  input logic [15:0]              prog_osc_pitch_shift_freq_mult, // fixed point 4.12
+  input logic [15:0]              prog_osc_pitch_shift_window_din,
+  input logic                     prog_osc_pitch_shift_window_din_valid,
+  input logic                     prog_osc_pitch_shift_window_din_ready,
+  input logic                     prog_osc_pitch_shift_window_din_done,
 
   input  logic [31:0]             input_gain,
   input  logic [31:0]             output_gain,
@@ -170,6 +178,13 @@ module tulip_dsp
   logic                     gain0_dout_valid;
   logic                     gain0_dout_ready;
 
+  logic [C_ADC_DWIDTH-1:0]  osc_pitch_shift_din;
+  logic                     osc_pitch_shift_din_valid;
+  logic                     osc_pitch_shift_din_ready;
+  logic [C_ADC_DWIDTH-1:0]  osc_pitch_shift_dout;
+  logic                     osc_pitch_shift_dout_valid;
+  logic                     osc_pitch_shift_dout_ready;
+
   logic [C_ADC_DWIDTH-1:0]  lut_din;
   logic                     lut_din_valid;
   logic                     lut_din_ready;
@@ -305,6 +320,39 @@ module tulip_dsp
   logic [C_ADC_DWIDTH-1:0]  ps_dout;
   logic                     ps_dout_valid;
   logic                     ps_dout_ready;
+
+/////////////////////////////////////////////////////////////////////
+
+//  assign osc_pitch_shift_din        = din;
+//  assign osc_pitch_shift_din_valid  = din_valid;
+//  assign din_ready                  =  (bypass == 0) ? osc_pitch_shift_din_ready : dout_ready;
+//
+//  pitch_shift_osc
+//  u_pitch_shift_osc
+//  (
+//    .clk                  (clk),
+//    .reset                (reset | ~global_sw_resetn | ~osc_pitch_shift_sw_resetn),
+//    .bypass               (bypass_osc_pitch_shift),
+//
+//    .freq_mult            (prog_osc_pitch_shift_freq_mult),
+//
+//    .prog_window_din      (prog_osc_pitch_shift_window_din),
+//    .prog_window_din_valid(prog_osc_pitch_shift_window_din_valid),
+//    .prog_window_din_ready(prog_osc_pitch_shift_window_din_ready),
+//    .prog_window_din_done (prog_osc_pitch_shift_window_din_done),
+//
+//    .s_axis_tdata         (osc_pitch_shift_din),
+//    .s_axis_tvalid        (osc_pitch_shift_din_valid),
+//    .s_axis_tready        (osc_pitch_shift_din_ready),
+//
+//    .m_axis_tdata         (osc_pitch_shift_dout),
+//    .m_axis_tvalid        (osc_pitch_shift_dout_valid),
+//    .m_axis_tready        (osc_pitch_shift_dout_ready)
+//  );
+//
+//  assign gain0_din                  = osc_pitch_shift_dout;
+//  assign gain0_din_valid            = osc_pitch_shift_dout_valid;
+//  assign osc_pitch_shift_dout_ready = gain0_din_ready;
 
 /////////////////////////////////////////////////////////////////////
 
@@ -586,44 +634,50 @@ module tulip_dsp
     .m_wawa_tready        (m_wawa_tready)
   );
 
-  assign s_eq_tdata  = m_wawa_tdata;
-  assign s_eq_tvalid = m_wawa_tvalid;
-  assign m_wawa_tready = s_eq_tready;
+//  assign s_eq_tdata  = m_wawa_tdata;
+//  assign s_eq_tvalid = m_wawa_tvalid;
+//  assign m_wawa_tready = s_eq_tready;
+//
+//  eq_iir
+//  #(
+//    .G_NUM_BANDS          (10),
+//    .G_NUM_B_TAPS         (3),
+//    .G_NUM_A_TAPS         (3),
+//    .G_TAP_INTEGER_BITS   (2),
+//    .G_TAP_DWIDTH         (64),
+//    .G_DWIDTH             (64),
+//    .G_ADC_DWIDTH         (C_ADC_DWIDTH)
+//  )
+//  u_eq_iir
+//  (
+//    .clk                  (clk),
+//    .reset                (reset | ~global_sw_resetn | ~eq_sw_resetn),
+//    .bypass               (bypass_eq),
+//
+//    .s_prog_b_tap_tdata   (prog_eq_b_tap_tdata),
+//    .s_prog_b_tap_tvalid  (prog_eq_b_tap_tvalid),
+//    .s_prog_b_tap_tready  (prog_eq_b_tap_tready),
+//    .prog_b_done          (prog_eq_b_done),
+//
+//    .s_prog_a_tap_tdata   (prog_eq_a_tap_tdata),
+//    .s_prog_a_tap_tvalid  (prog_eq_a_tap_tvalid),
+//    .s_prog_a_tap_tready  (prog_eq_a_tap_tready),
+//    .prog_a_done          (prog_eq_a_done),
+//
+//    .s_eq_tdata         (s_eq_tdata),
+//    .s_eq_tvalid        (s_eq_tvalid),
+//    .s_eq_tready        (s_eq_tready),
+//
+//    .m_eq_tdata         (m_eq_tdata),
+//    .m_eq_tvalid        (m_eq_tvalid),
+//    .m_eq_tready        (m_eq_tready)
+//  );
 
-  eq_iir
-  #(
-    .G_NUM_BANDS          (10),
-    .G_NUM_B_TAPS         (3),
-    .G_NUM_A_TAPS         (3),
-    .G_TAP_INTEGER_BITS   (2),
-    .G_TAP_DWIDTH         (64),
-    .G_DWIDTH             (64),
-    .G_ADC_DWIDTH         (C_ADC_DWIDTH)
-  )
-  u_eq_iir
-  (
-    .clk                  (clk),
-    .reset                (reset | ~global_sw_resetn | ~eq_sw_resetn),
-    .bypass               (bypass_eq),
+  assign m_eq_tdata = s_eq_tdata;
+  assign m_eq_tvalid = s_eq_tvalid;
+  assign s_eq_tready = m_eq_tready;
 
-    .s_prog_b_tap_tdata   (prog_eq_b_tap_tdata),
-    .s_prog_b_tap_tvalid  (prog_eq_b_tap_tvalid),
-    .s_prog_b_tap_tready  (prog_eq_b_tap_tready),
-    .prog_b_done          (prog_eq_b_done),
 
-    .s_prog_a_tap_tdata   (prog_eq_a_tap_tdata),
-    .s_prog_a_tap_tvalid  (prog_eq_a_tap_tvalid),
-    .s_prog_a_tap_tready  (prog_eq_a_tap_tready),
-    .prog_a_done          (prog_eq_a_done),
-
-    .s_eq_tdata         (s_eq_tdata),
-    .s_eq_tvalid        (s_eq_tvalid),
-    .s_eq_tready        (s_eq_tready),
-
-    .m_eq_tdata         (m_eq_tdata),
-    .m_eq_tvalid        (m_eq_tvalid),
-    .m_eq_tready        (m_eq_tready)
-  );
 
   assign vibrato_din        = m_eq_tdata;
   assign vibrato_din_valid  = m_eq_tvalid;
@@ -759,11 +813,18 @@ module tulip_dsp
     .dout_ready                   (ps_dout_ready)
   );
 
+  //assign ps_dout = ps_din;
+  //assign ps_dout_valid = ps_din_valid;
+  //assign ps_din_ready = ps_dout_ready;
+
+
+
+
   assign reverb_din       = ps_dout;
   assign reverb_din_valid = ps_dout_valid;
   assign ps_dout_ready    = reverb_din_ready;
 
-  reverb_wrapper
+  reverb_wrapper_buff
   #(
     .G_NUM_STAGES_LOG2  (6),
     .G_STAGE_DEPTH_LOG2 (10),
@@ -799,7 +860,7 @@ module tulip_dsp
   assign delay_din_valid    = reverb_dout_valid;
   assign reverb_dout_ready  = delay_din_ready;
 
-  reverb_wrapper
+  reverb_wrapper_buff
   #(
     .G_NUM_STAGES_LOG2  (5),
     .G_STAGE_DEPTH_LOG2 (10),

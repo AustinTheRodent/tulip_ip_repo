@@ -9,8 +9,9 @@ entity osc_bank is
   (
     G_FREQ_MULT_INT : integer := 4;
     G_FREQ_MULT_DEC : integer := 12;
-    G_DATA_WIDTH  : integer := 16;
-    G_NUM_OSC     : integer := 128
+    G_DATA_WIDTH    : integer := 16;
+    G_NUM_OSC       : integer := 4096;
+    G_FFT_SZ        : integer := 4096
   );
   port
   (
@@ -19,7 +20,7 @@ entity osc_bank is
 
     freq_mult             : in  std_logic_vector(15 downto 0); -- fixed point 4.12
 
-    s_axis_tdata          : in  std_logic_vector(255 downto 0);
+    s_axis_tdata          : in  std_logic_vector(127 downto 0);
     s_axis_tvalid         : in  std_logic;
     s_axis_tready         : out std_logic;
 
@@ -44,7 +45,7 @@ architecture rtl of osc_bank is
 
     for i in 0 to integer(num_osc)-1 loop
 
-      a           := cos((MATH_PI/2.0) * (real(i)/(num_osc)));
+      a           := cos((MATH_PI/2.0) * (real(i)/real(num_osc)));
       b           := real(a) * real(2**(G_DATA_WIDTH-1));
 
       if b >= real(2**(G_DATA_WIDTH-1)) then
@@ -71,17 +72,11 @@ architecture rtl of osc_bank is
 
   signal mem : ROM(0 to G_NUM_OSC-1) := initialize_ROM(G_NUM_OSC);
 
-  --type counter_bank_t is array (0 to G_NUM_OSC-1) of unsigned(8+clog2(G_NUM_OSC)-1 downto 0);
-  --signal osc_counter_bank : counter_bank_t;
-
   signal global_counter : unsigned(G_FREQ_MULT_DEC+clog2(G_NUM_OSC)-1 downto 0);
   signal synth_counter  : unsigned(clog2(G_NUM_OSC)-1 downto 0);
   signal gs_mult        : unsigned(global_counter'length + synth_counter'length - 1 downto 0);
   signal gs_mult_rs     : unsigned(gs_mult'range);
   signal gs_mult_short  : unsigned(2+clog2(G_NUM_OSC)-1 downto 0);
-  --signal gs_mult2       : unsigned(gs_mult_short'length + freq_mult'length - 1 downto 0);
-  --signal gs_mult2_rs    : unsigned(gs_mult_short'length + freq_mult'length - 1 downto 0);
-  --signal gs_mult2_short : unsigned(2+clog2(G_NUM_OSC)-1 downto 0);
 
   signal s_axis_tready_int : std_logic;
 
@@ -91,14 +86,19 @@ architecture rtl of osc_bank is
   signal calc_valid   : std_logic;
   signal calc_valid0  : std_logic;
   signal calc_valid1  : std_logic;
-  --signal calc_valid2  : std_logic;
+  signal calc_valid2  : std_logic;
 
-  signal test_sig       : unsigned(G_DATA_WIDTH-1 downto 0);
-  signal test_sig2      : unsigned(G_DATA_WIDTH-1 downto 0);
-  signal test_sig_quad  : signed(G_DATA_WIDTH-1 downto 0);
+  signal test_sig             : unsigned(G_DATA_WIDTH-1 downto 0);
+  signal test_sig2            : unsigned(G_DATA_WIDTH-1 downto 0);
+  signal sig_quad             : signed(G_DATA_WIDTH-1 downto 0);
+  signal sig_quad_mult        : signed(1+2*G_DATA_WIDTH-1 downto 0);
+  signal sig_quad_mult_rs     : signed(1+2*G_DATA_WIDTH-1 downto 0);
+  signal sig_quad_mult_short  : signed(G_DATA_WIDTH-1 downto 0);
 
   type osc_bank_array_t is array (0 to G_NUM_OSC-1) of signed(G_DATA_WIDTH-1 downto 0);
   signal osc_bank_array   : osc_bank_array_t;
+  type mul_bank_array_t is array (0 to G_NUM_OSC-1) of signed(16 downto 0);
+  signal mul_bank_array   : mul_bank_array_t;
   signal osc_bank_counter : unsigned(15 downto 0);
 
   signal accum_osc_out : signed(clog2(G_NUM_OSC)+G_DATA_WIDTH-1 downto 0);
@@ -106,7 +106,52 @@ architecture rtl of osc_bank is
 
   signal accum_osc_out_registered : signed(clog2(G_NUM_OSC)+G_DATA_WIDTH-1 downto 0);
 
+  constant C_SAMP_PER_CLK       : integer := 8;
+  constant C_FIFO_ADDRWIDTH     : integer := 1+clog2(G_FFT_SZ/C_SAMP_PER_CLK);
+  signal fifo_din               : std_logic_vector(G_DATA_WIDTH*C_SAMP_PER_CLK-1 downto 0);
+  signal fifo_din_valid         : std_logic;
+  signal fifo_din_ready         : std_logic;
+  signal fifo_used              : std_logic_vector(C_FIFO_ADDRWIDTH downto 0);
+  signal fifo_dout              : std_logic_vector(G_DATA_WIDTH*C_SAMP_PER_CLK-1 downto 0);
+  signal fifo_dout_valid        : std_logic;
+  signal fifo_dout_ready        : std_logic;
+
+  signal nc_mul : signed(G_DATA_WIDTH downto 0);
+
 begin
+
+  fifo_din        <= s_axis_tdata;
+  fifo_din_valid  <= s_axis_tvalid;
+  s_axis_tready   <= fifo_din_ready;
+
+  u_fifo : entity work.axis_sync_fifo
+  generic map
+  (
+    G_ADDR_WIDTH    => C_FIFO_ADDRWIDTH,
+    G_DATA_WIDTH    => fifo_din'length,
+    G_BUFFER_INPUT  => false,
+    G_BUFFER_OUTPUT => false
+  )
+  port map
+  (
+    clk             => clk,
+    reset           => reset,
+    enable          => '1',
+
+    din             => fifo_din,
+    din_valid       => fifo_din_valid,
+    din_ready       => fifo_din_ready,
+    din_last        => '0',
+
+    used            => fifo_used,
+
+    dout            => fifo_dout,
+    dout_valid      => fifo_dout_valid,
+    dout_ready      => fifo_dout_ready,
+    dout_last       => open
+  );
+
+  fifo_dout_ready <= '1' when osc_bank_counter(clog2(C_SAMP_PER_CLK)-1 downto 0) = C_SAMP_PER_CLK-1 else '0';
 
   process(clk)
   begin
@@ -125,14 +170,15 @@ begin
       if reset = '1' then
         osc_bank_counter <= (others => '0');
       else
-        if calc_valid1 = '1' then
+        if calc_valid2 = '1' then
           if osc_bank_counter = G_NUM_OSC-1 then
             osc_bank_counter  <= (others => '0');
           else
             osc_bank_counter  <= osc_bank_counter + 1;
           end if;
 
-          osc_bank_array(to_integer(osc_bank_counter)) <= test_sig_quad;
+          osc_bank_array(to_integer(osc_bank_counter)) <= sig_quad_mult_short;
+          mul_bank_array(to_integer(osc_bank_counter)) <= nc_mul;
 
         end if;
       end if;
@@ -157,18 +203,33 @@ begin
 
         case gs_case is
           when "00" =>
-            test_sig_quad <= signed(test_sig);
+            sig_quad <= signed(test_sig);
           when "01" =>
-            test_sig_quad <= -signed(test_sig2);
+            sig_quad <= -signed(test_sig2);
           when "10" =>
-            test_sig_quad <= -signed(test_sig);
+            sig_quad <= -signed(test_sig);
           when others =>
-            test_sig_quad <= signed(test_sig2);
+            sig_quad <= signed(test_sig2);
         end case;
       end if;
     end process;
 
   end block;
+
+  nc_mul <= signed('0' & fifo_dout( G_DATA_WIDTH * (to_integer(osc_bank_counter(clog2(C_SAMP_PER_CLK)-1 downto 0))+1) - 1 downto G_DATA_WIDTH * to_integer(osc_bank_counter(clog2(C_SAMP_PER_CLK)-1 downto 0))));
+
+  p_sig_quad_mult : process(clk)
+    variable v_i : integer;
+  begin
+    if rising_edge(clk) then
+      calc_valid2   <= calc_valid1;
+      v_i           := to_integer(osc_bank_counter(clog2(C_SAMP_PER_CLK)-1 downto 0));
+      sig_quad_mult <= sig_quad * signed('0' & fifo_dout( G_DATA_WIDTH * (v_i+1) - 1 downto G_DATA_WIDTH * v_i));
+    end if;
+  end process;
+
+  sig_quad_mult_rs    <= shift_right(sig_quad_mult, G_DATA_WIDTH);
+  sig_quad_mult_short <=  sig_quad_mult_rs(sig_quad_mult_short'range);
 
   p_accum_osc : process(clk)
   begin
@@ -176,8 +237,8 @@ begin
       if reset = '1' or reset_accum_osc_out = '1' then
         accum_osc_out <= (others => '0');
       else
-        if calc_valid1 = '1' then
-          accum_osc_out <= accum_osc_out + test_sig_quad;
+        if calc_valid2 = '1' then
+          accum_osc_out <= accum_osc_out + sig_quad_mult_short;
         end if;
       end if;
     end if;
@@ -188,7 +249,7 @@ begin
   begin
     if rising_edge(clk) then
       if reset = '1' then
-        s_axis_tready   <= '0';
+        --s_axis_tready   <= '0';
         m_axis_tvalid   <= '0';
         calc_valid      <= '0';
         reset_accum_osc_out <= '1';
@@ -197,12 +258,13 @@ begin
       else
         case state is
           when SM_INIT =>
-            s_axis_tready <= '1';
+            --s_axis_tready <= '1';
             reset_accum_osc_out <= '1';
             state         <= SM_GET_INPUT;
 
           when SM_GET_INPUT =>
-            if s_axis_tvalid = '1' then
+            --if s_axis_tvalid = '1' then
+            if unsigned(fifo_used) >= (G_FFT_SZ/C_SAMP_PER_CLK) then
               calc_valid    <= '1';
               reset_accum_osc_out <= '0';
               synth_counter <= (others => '0');
@@ -218,7 +280,7 @@ begin
             end if;
 
           when SM_WAIT_FOR_CALC =>
-            if calc_valid1 = '1' and osc_bank_counter = G_NUM_OSC-1 then
+            if calc_valid2 = '1' and osc_bank_counter = G_NUM_OSC-1 then
               state           <= SM_REGISTER_OUTPUT;
             end if;
 
@@ -231,7 +293,8 @@ begin
 
           when SM_SEND_OUTPUT =>
             if  m_axis_tready = '1' then
-              s_axis_tready <= '1';
+              m_axis_tvalid <= '0';
+              --s_axis_tready <= '1';
               reset_accum_osc_out <= '1';
               state         <= SM_GET_INPUT;
             end if;
@@ -240,6 +303,8 @@ begin
       end if;
     end if;
   end process;
+
+  m_axis_tdata <= std_logic_vector(resize(accum_osc_out_registered, m_axis_tdata'length));
 
 --  process(clk)
 --  begin

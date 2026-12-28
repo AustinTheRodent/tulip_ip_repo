@@ -37,6 +37,8 @@ package axil_reg_file_pkg is
   end record;
 
   type TULIP_DSP_CONTROL_subreg_t is record
+    SW_RESETN_OSC_PITCH_SHIFTER : std_logic_vector(0 downto 0);
+    BYPASS_OSC_PITCH_SHIFTER : std_logic_vector(0 downto 0);
     SW_RESETN_PITCH_SHIFTER : std_logic_vector(0 downto 0);
     BYPASS_PITCH_SHIFTER : std_logic_vector(0 downto 0);
     SW_RESETN_GAIN_MIRROR : std_logic_vector(0 downto 0);
@@ -200,6 +202,14 @@ package axil_reg_file_pkg is
     DEPTH : std_logic_vector(7 downto 0);
   end record;
 
+  type TULIP_DSP_OSC_PS_WINDOW_subreg_t is record
+    WINDOW : std_logic_vector(15 downto 0);
+  end record;
+
+  type TULIP_DSP_OSC_PS_FREQ_MULT_subreg_t is record
+    FREQ : std_logic_vector(15 downto 0);
+  end record;
+
 
   type reg_t is record
     CONTROL_REG : std_logic_vector(C_REG_FILE_DATA_WIDTH-1 downto 0);
@@ -253,6 +263,8 @@ package axil_reg_file_pkg is
     TULIP_DSP_PS_WINDOW_REG : std_logic_vector(C_REG_FILE_DATA_WIDTH-1 downto 0);
     TULIP_DSP_PS_LFO_FREQ_REG : std_logic_vector(C_REG_FILE_DATA_WIDTH-1 downto 0);
     TULIP_DSP_PS_DEPTHLOG2_REG : std_logic_vector(C_REG_FILE_DATA_WIDTH-1 downto 0);
+    TULIP_DSP_OSC_PS_WINDOW_REG : std_logic_vector(C_REG_FILE_DATA_WIDTH-1 downto 0);
+    TULIP_DSP_OSC_PS_FREQ_MULT_REG : std_logic_vector(C_REG_FILE_DATA_WIDTH-1 downto 0);
     CONTROL : CONTROL_subreg_t;
     COUNTER_RESETS : COUNTER_RESETS_subreg_t;
     I2C_CONTROL : I2C_CONTROL_subreg_t;
@@ -292,6 +304,8 @@ package axil_reg_file_pkg is
     TULIP_DSP_PS_WINDOW : TULIP_DSP_PS_WINDOW_subreg_t;
     TULIP_DSP_PS_LFO_FREQ : TULIP_DSP_PS_LFO_FREQ_subreg_t;
     TULIP_DSP_PS_DEPTHLOG2 : TULIP_DSP_PS_DEPTHLOG2_subreg_t;
+    TULIP_DSP_OSC_PS_WINDOW : TULIP_DSP_OSC_PS_WINDOW_subreg_t;
+    TULIP_DSP_OSC_PS_FREQ_MULT : TULIP_DSP_OSC_PS_FREQ_MULT_subreg_t;
     CONTROL_REG_wr_pulse : std_logic;
     VERSION_REG_wr_pulse : std_logic;
     COUNTER_RESETS_REG_wr_pulse : std_logic;
@@ -343,6 +357,8 @@ package axil_reg_file_pkg is
     TULIP_DSP_PS_WINDOW_REG_wr_pulse : std_logic;
     TULIP_DSP_PS_LFO_FREQ_REG_wr_pulse : std_logic;
     TULIP_DSP_PS_DEPTHLOG2_REG_wr_pulse : std_logic;
+    TULIP_DSP_OSC_PS_WINDOW_REG_wr_pulse : std_logic;
+    TULIP_DSP_OSC_PS_FREQ_MULT_REG_wr_pulse : std_logic;
     CONTROL_REG_rd_pulse : std_logic;
     VERSION_REG_rd_pulse : std_logic;
     COUNTER_RESETS_REG_rd_pulse : std_logic;
@@ -394,6 +410,8 @@ package axil_reg_file_pkg is
     TULIP_DSP_PS_WINDOW_REG_rd_pulse : std_logic;
     TULIP_DSP_PS_LFO_FREQ_REG_rd_pulse : std_logic;
     TULIP_DSP_PS_DEPTHLOG2_REG_rd_pulse : std_logic;
+    TULIP_DSP_OSC_PS_WINDOW_REG_rd_pulse : std_logic;
+    TULIP_DSP_OSC_PS_FREQ_MULT_REG_rd_pulse : std_logic;
   end record;
 
   type transaction_state_t is (get_addr, load_reg, write_reg, read_reg);
@@ -460,6 +478,12 @@ entity axil_reg_file is
 
     s_PS_2_I2S_FIFO_COUNT_FIFO_AVAILABLE : in std_logic_vector(15 downto 0);
     s_PS_2_I2S_FIFO_COUNT_FIFO_AVAILABLE_v : in std_logic;
+
+    s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_DONE : in std_logic_vector(0 downto 0);
+    s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_DONE_v : in std_logic;
+
+    s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_READY : in std_logic_vector(0 downto 0);
+    s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_READY_v : in std_logic;
 
     s_TULIP_DSP_STATUS2_PS_DEPTH_DONE : in std_logic_vector(0 downto 0);
     s_TULIP_DSP_STATUS2_PS_DEPTH_DONE_v : in std_logic;
@@ -661,6 +685,8 @@ architecture rtl of axil_reg_file is
   constant TULIP_DSP_PS_WINDOW_addr : integer range 0 to 2**C_REG_FILE_ADDR_WIDTH-1 := 176;
   constant TULIP_DSP_PS_LFO_FREQ_addr : integer range 0 to 2**C_REG_FILE_ADDR_WIDTH-1 := 180;
   constant TULIP_DSP_PS_DEPTHLOG2_addr : integer range 0 to 2**C_REG_FILE_ADDR_WIDTH-1 := 184;
+  constant TULIP_DSP_OSC_PS_WINDOW_addr : integer range 0 to 2**C_REG_FILE_ADDR_WIDTH-1 := 188;
+  constant TULIP_DSP_OSC_PS_FREQ_MULT_addr : integer range 0 to 2**C_REG_FILE_ADDR_WIDTH-1 := 192;
 
   signal registers          : reg_t;
 
@@ -692,6 +718,8 @@ begin
   registers.I2C_CONTROL.REGISTER_WR_DATA <= registers.I2C_CONTROL_REG(8 downto 0);
   registers.PS_2_I2S_FIFO_WRITE_L.FIFO_VALUE_L <= registers.PS_2_I2S_FIFO_WRITE_L_REG(31 downto 0);
   registers.PS_2_I2S_FIFO_WRITE_R.FIFO_VALUE_R <= registers.PS_2_I2S_FIFO_WRITE_R_REG(31 downto 0);
+  registers.TULIP_DSP_CONTROL.SW_RESETN_OSC_PITCH_SHIFTER <= registers.TULIP_DSP_CONTROL_REG(25 downto 25);
+  registers.TULIP_DSP_CONTROL.BYPASS_OSC_PITCH_SHIFTER <= registers.TULIP_DSP_CONTROL_REG(24 downto 24);
   registers.TULIP_DSP_CONTROL.SW_RESETN_PITCH_SHIFTER <= registers.TULIP_DSP_CONTROL_REG(23 downto 23);
   registers.TULIP_DSP_CONTROL.BYPASS_PITCH_SHIFTER <= registers.TULIP_DSP_CONTROL_REG(22 downto 22);
   registers.TULIP_DSP_CONTROL.SW_RESETN_GAIN_MIRROR <= registers.TULIP_DSP_CONTROL_REG(21 downto 21);
@@ -754,6 +782,8 @@ begin
   registers.TULIP_DSP_PS_WINDOW.WINDOW <= registers.TULIP_DSP_PS_WINDOW_REG(23 downto 0);
   registers.TULIP_DSP_PS_LFO_FREQ.FREQ <= registers.TULIP_DSP_PS_LFO_FREQ_REG(31 downto 0);
   registers.TULIP_DSP_PS_DEPTHLOG2.DEPTH <= registers.TULIP_DSP_PS_DEPTHLOG2_REG(7 downto 0);
+  registers.TULIP_DSP_OSC_PS_WINDOW.WINDOW <= registers.TULIP_DSP_OSC_PS_WINDOW_REG(15 downto 0);
+  registers.TULIP_DSP_OSC_PS_FREQ_MULT.FREQ <= registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG(15 downto 0);
 
   registers_out <= registers;
 
@@ -768,7 +798,7 @@ begin
   begin
     if rising_edge(s_axi_aclk) then
       if a_axi_aresetn = '0' then
-        registers.VERSION_REG <= x"0000005F";
+        registers.VERSION_REG <= x"00000060";
         registers.COUNTER_US_REG <= x"00000000";
         registers.COUNTER_MS_REG <= x"00000000";
         registers.I2C_STATUS_REG <= x"00000000";
@@ -828,6 +858,12 @@ begin
         end if;
         if s_PS_2_I2S_FIFO_COUNT_FIFO_AVAILABLE_v = '1' then 
           registers.PS_2_I2S_FIFO_COUNT_REG(15 downto 0) <= s_PS_2_I2S_FIFO_COUNT_FIFO_AVAILABLE;
+        end if;
+        if s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_DONE_v = '1' then 
+          registers.TULIP_DSP_STATUS2_REG(9 downto 9) <= s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_DONE;
+        end if;
+        if s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_READY_v = '1' then 
+          registers.TULIP_DSP_STATUS2_REG(8 downto 8) <= s_TULIP_DSP_STATUS2_OSC_PS_WINDOW_READY;
         end if;
         if s_TULIP_DSP_STATUS2_PS_DEPTH_DONE_v = '1' then 
           registers.TULIP_DSP_STATUS2_REG(7 downto 7) <= s_TULIP_DSP_STATUS2_PS_DEPTH_DONE;
@@ -996,6 +1032,8 @@ begin
         registers.TULIP_DSP_PS_WINDOW_REG <= x"00000000";
         registers.TULIP_DSP_PS_LFO_FREQ_REG <= x"00000000";
         registers.TULIP_DSP_PS_DEPTHLOG2_REG <= x"00000000";
+        registers.TULIP_DSP_OSC_PS_WINDOW_REG <= x"00000000";
+        registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG <= x"00000000";
         awaddr            <= (others => '0');
         registers.CONTROL_REG_wr_pulse <= '0';
         registers.VERSION_REG_wr_pulse <= '0';
@@ -1048,6 +1086,8 @@ begin
         registers.TULIP_DSP_PS_WINDOW_REG_wr_pulse <= '0';
         registers.TULIP_DSP_PS_LFO_FREQ_REG_wr_pulse <= '0';
         registers.TULIP_DSP_PS_DEPTHLOG2_REG_wr_pulse <= '0';
+        registers.TULIP_DSP_OSC_PS_WINDOW_REG_wr_pulse <= '0';
+        registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG_wr_pulse <= '0';
         s_axi_awready_int <= '0';
         s_axi_wready_int  <= '0';
         wr_state          <= init;
@@ -1105,6 +1145,8 @@ begin
             registers.TULIP_DSP_PS_WINDOW_REG_wr_pulse <= '0';
             registers.TULIP_DSP_PS_LFO_FREQ_REG_wr_pulse <= '0';
             registers.TULIP_DSP_PS_DEPTHLOG2_REG_wr_pulse <= '0';
+            registers.TULIP_DSP_OSC_PS_WINDOW_REG_wr_pulse <= '0';
+            registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG_wr_pulse <= '0';
             s_axi_awready_int <= '1';
             s_axi_wready_int  <= '0';
             awaddr            <= (others => '0');
@@ -1162,6 +1204,8 @@ begin
             registers.TULIP_DSP_PS_WINDOW_REG_wr_pulse <= '0';
             registers.TULIP_DSP_PS_LFO_FREQ_REG_wr_pulse <= '0';
             registers.TULIP_DSP_PS_DEPTHLOG2_REG_wr_pulse <= '0';
+            registers.TULIP_DSP_OSC_PS_WINDOW_REG_wr_pulse <= '0';
+            registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG_wr_pulse <= '0';
             if s_axi_awvalid = '1' and s_axi_awready_int = '1' then
               s_axi_awready_int <= '0';
               s_axi_wready_int  <= '1';
@@ -1290,6 +1334,12 @@ begin
                 when std_logic_vector(to_unsigned(TULIP_DSP_PS_DEPTHLOG2_addr, C_REG_FILE_ADDR_WIDTH)) =>
                   registers.TULIP_DSP_PS_DEPTHLOG2_REG <= s_axi_wdata;
                   registers.TULIP_DSP_PS_DEPTHLOG2_REG_wr_pulse <= '1';
+                when std_logic_vector(to_unsigned(TULIP_DSP_OSC_PS_WINDOW_addr, C_REG_FILE_ADDR_WIDTH)) =>
+                  registers.TULIP_DSP_OSC_PS_WINDOW_REG <= s_axi_wdata;
+                  registers.TULIP_DSP_OSC_PS_WINDOW_REG_wr_pulse <= '1';
+                when std_logic_vector(to_unsigned(TULIP_DSP_OSC_PS_FREQ_MULT_addr, C_REG_FILE_ADDR_WIDTH)) =>
+                  registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG <= s_axi_wdata;
+                  registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG_wr_pulse <= '1';
                 when others =>
                   null;
               end case;
@@ -1369,6 +1419,8 @@ begin
         registers.TULIP_DSP_PS_WINDOW_REG_rd_pulse <= '0';
         registers.TULIP_DSP_PS_LFO_FREQ_REG_rd_pulse <= '0';
         registers.TULIP_DSP_PS_DEPTHLOG2_REG_rd_pulse <= '0';
+        registers.TULIP_DSP_OSC_PS_WINDOW_REG_rd_pulse <= '0';
+        registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG_rd_pulse <= '0';
         s_axi_arready_int <= '0';
         s_axi_rvalid_int  <= '0';
         rd_state          <= init;
@@ -1426,6 +1478,8 @@ begin
             registers.TULIP_DSP_PS_WINDOW_REG_rd_pulse <= '0';
             registers.TULIP_DSP_PS_LFO_FREQ_REG_rd_pulse <= '0';
             registers.TULIP_DSP_PS_DEPTHLOG2_REG_rd_pulse <= '0';
+            registers.TULIP_DSP_OSC_PS_WINDOW_REG_rd_pulse <= '0';
+            registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG_rd_pulse <= '0';
             s_axi_arready_int <= '1';
             s_axi_rvalid_int  <= '0';
             araddr            <= (others => '0');
@@ -1483,6 +1537,8 @@ begin
             registers.TULIP_DSP_PS_WINDOW_REG_rd_pulse <= '0';
             registers.TULIP_DSP_PS_LFO_FREQ_REG_rd_pulse <= '0';
             registers.TULIP_DSP_PS_DEPTHLOG2_REG_rd_pulse <= '0';
+            registers.TULIP_DSP_OSC_PS_WINDOW_REG_rd_pulse <= '0';
+            registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG_rd_pulse <= '0';
             if s_axi_arvalid = '1' and s_axi_arready_int = '1' then
               s_axi_arready_int <= '0';
               s_axi_rvalid_int  <= '0';
@@ -1594,6 +1650,10 @@ begin
                 s_axi_rdata <= registers.TULIP_DSP_PS_LFO_FREQ_REG;
               when std_logic_vector(to_unsigned(TULIP_DSP_PS_DEPTHLOG2_addr, C_REG_FILE_ADDR_WIDTH)) =>
                 s_axi_rdata <= registers.TULIP_DSP_PS_DEPTHLOG2_REG;
+              when std_logic_vector(to_unsigned(TULIP_DSP_OSC_PS_WINDOW_addr, C_REG_FILE_ADDR_WIDTH)) =>
+                s_axi_rdata <= registers.TULIP_DSP_OSC_PS_WINDOW_REG;
+              when std_logic_vector(to_unsigned(TULIP_DSP_OSC_PS_FREQ_MULT_addr, C_REG_FILE_ADDR_WIDTH)) =>
+                s_axi_rdata <= registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG;
               when others =>
                 null;
             end case;
@@ -1702,6 +1762,10 @@ begin
                   registers.TULIP_DSP_PS_LFO_FREQ_REG_rd_pulse <= '1';
                 when std_logic_vector(to_unsigned(TULIP_DSP_PS_DEPTHLOG2_addr, C_REG_FILE_ADDR_WIDTH)) =>
                   registers.TULIP_DSP_PS_DEPTHLOG2_REG_rd_pulse <= '1';
+                when std_logic_vector(to_unsigned(TULIP_DSP_OSC_PS_WINDOW_addr, C_REG_FILE_ADDR_WIDTH)) =>
+                  registers.TULIP_DSP_OSC_PS_WINDOW_REG_rd_pulse <= '1';
+                when std_logic_vector(to_unsigned(TULIP_DSP_OSC_PS_FREQ_MULT_addr, C_REG_FILE_ADDR_WIDTH)) =>
+                  registers.TULIP_DSP_OSC_PS_FREQ_MULT_REG_rd_pulse <= '1';
                 when others =>
                   null;
               end case;

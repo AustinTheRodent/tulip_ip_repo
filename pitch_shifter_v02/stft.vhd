@@ -25,7 +25,7 @@ end entity;
 
 architecture rtl of stft is
 
-  constant C_FFT_SZ           : integer := 128;
+  constant C_FFT_SZ           : integer := 512;
   --constant C_FFT_SZ           : integer := 4096;
   constant C_FFT_SAMP_PER_CLK : integer := 8;
   constant C_DIN_CALC_CYCLES  : integer := C_FFT_SZ/C_FFT_SAMP_PER_CLK;
@@ -76,6 +76,7 @@ architecture rtl of stft is
     SM_WAIT_FOR_OUTPUT,
     SM_SEND_OUTPUT,
     SM_COLLECT_OUTPUT,
+    SM_WAIT1,
     SM_DELAY
   );
   signal state : state_t;
@@ -96,6 +97,7 @@ architecture rtl of stft is
   signal prog_window_din_ready_int : std_logic;
 
   signal fifo_used        : std_logic_vector(C_FIFO_ADDRWIDTH downto 0);
+  signal fifo_used_dly    : std_logic_vector(C_FIFO_ADDRWIDTH downto 0);
   signal fifo_din         : std_logic_vector(C_FFT_SAMP_PER_CLK*32-1 downto 0);
   signal fifo_din_valid   : std_logic;
   signal fifo_din_ready   : std_logic;
@@ -105,6 +107,13 @@ architecture rtl of stft is
 
 
 begin
+
+  process(clk)
+  begin
+    if rising_edge(clk) then
+      fifo_used_dly <= fifo_used;
+    end if;
+  end process;
 
   prog_window_din_ready <= prog_window_din_ready_int;
   s_axis_tready <= s_axis_tready_int;
@@ -202,16 +211,19 @@ begin
 
           when SM_COLLECT_OUTPUT =>
             if calc_dout_counter = C_DIN_CALC_CYCLES-1 then
-              state  <= SM_SEND_OUTPUT;
+              state  <= SM_WAIT1;
               --m_axis_tvalid <= '1';
               dft_dout_valid <= '0';
             else
               calc_dout_counter  <= calc_dout_counter + 1;
             end if;
 
+          when SM_WAIT1 =>
+            state <= SM_SEND_OUTPUT;
+
           when SM_SEND_OUTPUT =>
             --if m_axis_tready = '1' then
-            if unsigned(fifo_used) < C_DIN_CALC_CYCLES then
+            if unsigned(fifo_used_dly) < C_DIN_CALC_CYCLES then
               state <= SM_GET_INPUT;
               s_axis_tready_int <= '1';
               dft_din_valid0 <= '0';
@@ -259,7 +271,7 @@ begin
     dft_din_data(i).RE <= din_sr(i + C_FFT_SAMP_PER_CLK*to_integer(calc_din_counter));
   end generate;
 
-  u_dft_top : entity work.dft_128_8_top
+  u_dft_top : entity work.dft_512_8_scaled_top
   --u_dft_top : entity work.dft_4096_8_top
     port map
       (
@@ -314,9 +326,9 @@ begin
   generic map
   (
     G_ADDR_WIDTH    => C_FIFO_ADDRWIDTH,
-    G_DATA_WIDTH    => C_FFT_SAMP_PER_CLK * 32
-    --G_BUFFER_INPUT  : boolean := false;
-    --G_BUFFER_OUTPUT : boolean := false
+    G_DATA_WIDTH    => C_FFT_SAMP_PER_CLK * 32,
+    G_BUFFER_INPUT  => true,
+    G_BUFFER_OUTPUT => true
   )
   port map
   (
